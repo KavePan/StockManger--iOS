@@ -1,0 +1,29 @@
+# Xcode 用户状态（机器相关，绝不能提交）
+xcuserdata/
+*.xcuserstate
+*.xcscmblueprint
+
+# 构建产物
+DerivedData/
+build/
+*.app
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# SwiftPM
+.build/
+.swiftpm/
+
+# 敏感信息：登录态等运行时数据不入库
+*.mobileprovision
+*.p12
+*.key
+
+# 临时/日志
+*.log
+*.swp
+*~
