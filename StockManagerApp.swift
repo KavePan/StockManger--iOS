@@ -27,6 +27,7 @@ struct RootView: View {
     }
 
     private func restoreSession() {
+        AppConfig.loadBaseURL()
         guard let key = SecureStorage.getAppKey(), !key.isEmpty else { return }
         AppConfig.appKey = key
         AppConfig.appSecret = SecureStorage.getAppSecret() ?? ""

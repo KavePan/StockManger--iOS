@@ -8,6 +8,7 @@ enum SecureStorage {
     private static let accountKey = "app_key"
     private static let accountSecret = "app_secret"
     private static let accountName = "user_name"
+    private static let accountBaseURL = "api_base_url"
 
     // MARK: - Save
 
@@ -29,6 +30,21 @@ enum SecureStorage {
 
     static func getUserName() -> String {
         return getString(account: accountName) ?? ""
+    }
+
+    // MARK: - API 地址
+
+    static func getBaseURL() -> String? {
+        return getString(account: accountBaseURL)
+    }
+
+    static func saveBaseURL(_ value: String) {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            deleteString(account: accountBaseURL)
+        } else {
+            saveString(service, account: accountBaseURL, value: trimmed)
+        }
     }
 
     // MARK: - Clear

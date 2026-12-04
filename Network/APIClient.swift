@@ -25,7 +25,10 @@ final class APIClient {
 
     static let shared = APIClient()
 
-    private let baseURL = URL(string: "http://erp.nthjty.com:90/")!
+    /// 每次请求都从 AppConfig 读取当前地址，登录页改完立即生效，无需重启 App
+    private var baseURL: URL {
+        URL(string: AppConfig.baseURL) ?? URL(string: AppConfig.defaultBaseURL)!
+    }
     private let session: URLSession
 
     private init() {

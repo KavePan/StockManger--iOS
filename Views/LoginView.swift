@@ -7,9 +7,13 @@ struct LoginView: View {
     @State private var username = ""
     @State private var password = ""
     @State private var isSecure = true
+    @State private var showServerSettings = false
+    @State private var draftBaseURL = AppConfig.baseURL
+    @State private var testResult: String = ""
+    @State private var isTesting = false
     @FocusState private var focus: Field?
 
-    private enum Field { case account, password }
+    private enum Field { case account, password, server }
 
     private var isLoading: Bool { viewModel.state == .loading }
 
@@ -19,7 +23,7 @@ struct LoginView: View {
                 Image(systemName: "doc.text.magnifyingglass")
                     .font(.system(size: 64))
                     .foregroundStyle(.blue)
-                    .padding(.top, 40)
+                    .padding(.top, 30)
 
                 Text("库存盘点系统")
                     .font(.title2)
@@ -87,6 +91,23 @@ struct LoginView: View {
                 }
 
                 Spacer()
+
+                // 服务器地址入口
+                Button {
+                    draftBaseURL = AppConfig.baseURL
+                    showServerSettings = true
+                } label: {
+                    VStack(spacing: 2) {
+                        Label("服务器设置", systemImage: "server.rack")
+                            .font(.subheadline)
+                        Text(AppConfig.displayBaseURL)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+                .buttonStyle(.plain)
+                .padding(.bottom, 16)
             }
             .navigationTitle("登录")
             .navigationBarTitleDisplayMode(.inline)
@@ -96,11 +117,102 @@ struct LoginView: View {
                 SecureStorage.saveCredentials(key: username.trimmingCharacters(in: .whitespaces), secret: password, name: name)
                 isLoggedIn = true
             }
+            .sheet(isPresented: $showServerSettings) { serverSettingsSheet }
         }
     }
 
     private func login() {
         focus = nil
         viewModel.performLogin(username: username, password: password)
+    }
+
+    // MARK: - 服务器设置
+
+    private var serverSettingsSheet: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("http://erp.example.com:90/", text: $draftBaseURL)
+                        .keyboardType(.URL)
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                        .focused($focus, equals: .server)
+                        .submitLabel(.done)
+                } header: {
+                    Text("接口地址")
+                } footer: {
+                    Text("填写服务器根地址，可省略 http:// 和结尾的 /。修改后立即生效，重启 App 也会保留。")
+                }
+
+                Section {
+                    Button("恢复默认地址") {
+                        draftBaseURL = AppConfig.defaultBaseURL
+                    }
+                    .foregroundStyle(.orange)
+                }
+
+                Section {
+                    Button {
+                        Task { await testConnection() }
+                    } label: {
+                        HStack {
+                            Text("测试连接")
+                            Spacer()
+                            if isTesting { ProgressView() }
+                        }
+                    }
+                    .disabled(draftBaseURL.trimmingCharacters(in: .whitespaces).isEmpty || isTesting)
+
+                    if !testResult.isEmpty {
+                        Text(testResult)
+                            .font(.caption)
+                            .foregroundStyle(testResult.hasPrefix("连接成功") ? .green : .red)
+                    }
+                }
+            }
+            .navigationTitle("服务器设置")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { showServerSettings = false }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("保存") {
+                        AppConfig.saveBaseURL(draftBaseURL)
+                        showServerSettings = false
+                    }
+                }
+            }
+            .onAppear { focus = .server }
+        }
+        .presentationDetents([.medium])
+    }
+
+    @MainActor
+    private func testConnection() async {
+        isTesting = true
+        testResult = ""
+        defer { isTesting = false }
+
+        let candidate = AppConfig.normalize(draftBaseURL)
+        guard let url = URL(string: candidate + "servlets/binserv/Rest") else {
+            testResult = "地址格式不正确"
+            return
+        }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 8
+        request.setValue("application/x-www-form-urlencoded; charset=UTF-8", forHTTPHeaderField: "Content-Type")
+        request.httpBody = "sip_appkey=&sip_timestamp=&sip_sign=&transactions=%5B%5D"
+            .data(using: .utf8)
+
+        do {
+            let (_, response) = try await URLSession.shared.data(for: request)
+            let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+            testResult = "连接成功（HTTP \(code)）"
+        } catch {
+            testResult = "连接失败：\(error.localizedDescription)"
+        }
     }
 }
